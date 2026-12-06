@@ -3,7 +3,12 @@
 The wildfire streams map onto the medulla geospatial-v1 vocabulary: each
 hotspot detection and each incident perimeter becomes one :WildfireEvent
 (MEDULLA-GEOSPATIAL-R001) through the `ontology_class` hints, never by
-re-declaring a class here. The declared fields carry the datatype properties
+redeclaring a class here. The Api normalizes both streams before
+declaring: hotspot rows keep the FIRMS column names plus the deterministic
+detection id, and the WFIGS incident features are lifted onto flat
+top-level keys (incident identity, title and the incident's own fields), so
+every declared key resolves with the plain top-level lookup the SDK record
+machinery uses. The declared fields carry the datatype properties
 (geoLatitude/geoLongitude from the detection position, observedAt from the
 acquisition date, eventMagnitude from the incident size in acres); the
 detection's position materializes at certification time from the record's
@@ -30,16 +35,20 @@ SOURCES = (
         id_field="detection_id",
         title_field="title",
         ontology_class="WildfireEvent",
-        fields={"geoLatitude": "latitude", "geoLongitude": "longitude", "observedAt": "acq_date"},
+        fields={
+            "geoLatitude": "latitude",
+            "geoLongitude": "longitude",
+            "observedAt": "acq_date",
+        },
     ),
     source_meta(
         tool="wildfire_firms_get_incidents",
         source_id="wildfire_nifc_incidents",
         record_type="WildfireEvent",
-        records_path="features",
-        id_field="properties.attr_UniqueFireIdentifier",
-        title_field="properties.poly_IncidentName",
+        records_path="incidents",
+        id_field="incident_id",
+        title_field="title",
         ontology_class="WildfireEvent",
-        fields={"eventMagnitude": "properties.attr_IncidentSize"},
+        fields={"eventMagnitude": "attr_IncidentSize"},
     ),
 )

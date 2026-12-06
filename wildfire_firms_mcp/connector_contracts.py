@@ -46,7 +46,7 @@ CONTRACTS = (
             ToolStep(
                 "wildfire_firms_get_incidents",
                 params=(),
-                result=("features",),
+                result=("incidents",),
             ),
         ),
     ),
@@ -76,7 +76,7 @@ LOCATIONS = (
         "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/"
         "WFIGS_Interagency_Perimeters_Current/FeatureServer/0",
         "wildfire_firms_get_incidents",
-        federation_key="properties.attr_UniqueFireIdentifier",
+        federation_key="incident_id",
     ),
 )
 ROLES = (BusinessRole("steward", tasks=("read-wildfire-feed",)),)

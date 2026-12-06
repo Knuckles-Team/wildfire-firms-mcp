@@ -18,7 +18,7 @@ Read-only throughout: both feeds are public documents, there is no write
 path. Each hotspot detection and each incident perimeter becomes one
 :WildfireEvent fact of the medulla geospatial-v1 vocabulary through the
 declared source mapping (:mod:`wildfire_firms_mcp.connector_sources`); the
-connector never re-declares a domain class (CONN-WILDFIRE-FIRMS-MCP-R002/
+connector never redeclares a domain class (CONN-WILDFIRE-FIRMS-MCP-R002/
 R003). Hotspot detections are satellite estimates (estimate kind observed);
 incident perimeters are coarse mapped geometry (estimate kind estimated,
 the method named in the spec — the contract's rule 3, "estimates say so").
@@ -49,7 +49,14 @@ FIRMS_SOURCES = (
 #: The FIRMS CSV header fields every detection document carries; a body
 #: without them is not a detection document (FIRMS reports errors as HTML or
 #: plain text, never CSV).
-_REQUIRED_CSV_FIELDS = ("latitude", "longitude", "acq_date", "acq_time", "confidence", "frp")
+_REQUIRED_CSV_FIELDS = (
+    "latitude",
+    "longitude",
+    "acq_date",
+    "acq_time",
+    "confidence",
+    "frp",
+)
 
 #: The FIRMS area-CSV path: the MAP_KEY rides the path segment, the area is a
 #: bounding box ``west,south,east,north`` and the day range is 1..5.
@@ -123,6 +130,38 @@ def _parse_hotspot_csv(text: str) -> list[dict[str, Any]]:
     return records
 
 
+def _incident_record(feature: Any) -> dict[str, Any] | None:
+    """One WFIGS incident feature as a flat record, normalized in the Api.
+
+    The family pattern normalizes before declaring: the ArcGIS feature
+    service nests every incident field under ``properties`` behind a dotted
+    name, while the SDK record machinery resolves the declared record id
+    with a plain top-level lookup — a dotted declaration would refuse every
+    incident as malformed. The served record therefore lifts the
+    incident's own fields onto top-level keys (the source's words, kept),
+    carries the deterministic incident identity (the NIFC unique fire
+    identifier) and the incident name as the title, and keeps the mapped
+    perimeter geometry for the engine's certification-time edges (mapping
+    contract rule 4) — an edge source, never a declared field. A feature
+    that cannot form an identity is skipped, as a hotspot row missing its
+    components is.
+    """
+    if not isinstance(feature, dict):
+        return None
+    properties = feature.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    incident_id = properties.get("attr_UniqueFireIdentifier")
+    if incident_id in (None, ""):
+        return None
+    record = {key: value for key, value in properties.items() if value is not None}
+    record["incident_id"] = incident_id
+    name = properties.get("poly_IncidentName")
+    record["title"] = name if name not in (None, "") else str(incident_id)
+    record["geometry"] = feature.get("geometry")
+    return record
+
+
 class Api:
     """One method per wildfire feed operation."""
 
@@ -170,7 +209,13 @@ class Api:
         path = FIRMS_CSV_PATH.format(
             map_key=self._map_key(), source=source, area=area, days=days
         )
-        response = self._http.get(path)
+        try:
+            response = self._http.get(path)
+        except Exception:  # noqa: BLE001 — the injected client's own exception
+            # types are not the connector's to name; every one of them carries
+            # the request URL, which embeds the MAP_KEY. Re-raise key-free and
+            # unchained (the family's key-free refusal line).
+            raise ValueError("the FIRMS endpoint could not be reached") from None
         if response.status_code != 200:
             # Never name the URL: it embeds the MAP_KEY.
             raise ValueError(f"FIRMS returned HTTP {response.status_code}")
@@ -181,12 +226,16 @@ class Api:
 
         The current interagency wildfire incident perimeters — name, unique
         identifier, size (acres), containment, cause, discovery time and the
-        mapped perimeter geometry — as a GeoJSON feature document. Keyless:
-        the service is a public document (U.S. public domain). The perimeter
-        is coarse mapped geometry, an estimate the engine labels as such; the
+        mapped perimeter geometry — as flat records under ``incidents``.
+        Keyless: the service is a public document (U.S. public domain). The
+        Api normalizes before declaring (the family pattern): each feature's
+        fields are lifted onto top-level keys with the deterministic incident
+        identity and title, so the declared source reads a usable record
+        identity without the SDK parsing ArcGIS GeoJSON. The perimeter is
+        coarse mapped geometry, an estimate the engine labels as such; the
         record never names a natural person as its subject.
         """
-        return self._http.get(
+        document = self._http.get(
             INCIDENT_QUERY_URL,
             params={
                 "where": "1=1",
@@ -196,3 +245,12 @@ class Api:
                 "f": "geojson",
             },
         ).json()
+        features = document.get("features") if isinstance(document, dict) else None
+        if not isinstance(features, list):
+            raise TypeError("NIFC WFIGS returned an unexpected feature document")
+        records: list[dict[str, Any]] = []
+        for feature in features:
+            record = _incident_record(feature)
+            if record is not None:
+                records.append(record)
+        return {"incidents": records}

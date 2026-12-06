@@ -12,6 +12,8 @@
 | T-008 | `CONN-WILDFIRE-FIRMS-MCP-R002` | `tests/test_api_client.py::test_the_declared_sources_map_onto_the_geospatial_class` |
 | T-009 | `CONN-WILDFIRE-FIRMS-MCP-R003` | `tests/test_api_client.py::test_the_ontology_declares_only_sync_bookkeeping` |
 | T-010 | `CONN-WILDFIRE-FIRMS-MCP-R004` | `tests/test_api_client.py::test_the_connector_never_tracks_a_person` |
+| T-011 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_a_transport_failure_refuses_without_naming_the_key` |
+| T-012 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_incidents_normalize_their_records` |
 
 SDK-generated behavior tests (fleet name, content, ontology, source, startup,
 version) run from the SDK pytest plugin in any environment that installs it;
