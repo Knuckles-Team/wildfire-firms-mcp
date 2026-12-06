@@ -1,0 +1,198 @@
+"""The NASA FIRMS wildfire operations. The SDK serves one MCP tool per public method.
+
+NASA's Fire Information for Resource Management System (FIRMS) serves satellite
+hotspot detections as area-CSV documents, and the National Interagency Fire
+Center (NIFC) serves the current interagency incident perimeters as a public
+ArcGIS feature service:
+
+- FIRMS (firms.modaps.eosdis.nasa.gov) — the base ``WILDFIRE_FIRMS_BASE_URL``
+  names. Its area-CSV endpoint embeds the MAP_KEY in the URL path; the key is
+  resolved per read from the SDK credential store (see
+  :mod:`wildfire_firms_mcp.auth`) and interpolated here — the key is never
+  logged: a failed read names the address that failed, never the URL;
+- NIFC WFIGS (services3.arcgis.com) — the keyless interagency perimeter
+  service, queried with an ABSOLUTE URL because the host is not the base URL
+  (httpx uses an absolute URL as-is when a base URL is set).
+
+Read-only throughout: both feeds are public documents, there is no write
+path. Each hotspot detection and each incident perimeter becomes one
+:WildfireEvent fact of the medulla geospatial-v1 vocabulary through the
+declared source mapping (:mod:`wildfire_firms_mcp.connector_sources`); the
+connector never re-declares a domain class (CONN-WILDFIRE-FIRMS-MCP-R002/
+R003). Hotspot detections are satellite estimates (estimate kind observed);
+incident perimeters are coarse mapped geometry (estimate kind estimated,
+the method named in the spec — the contract's rule 3, "estimates say so").
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+from collections.abc import Callable
+from typing import Any
+
+#: The FIRMS source names the area-CSV endpoint accepts (NASA stopped
+#: delivering VIIRS_SNPP_NRT on 2026-11-02; the name stays known).
+FIRMS_SOURCES = (
+    "LANDSAT_NRT",
+    "MODIS_NRT",
+    "MODIS_SP",
+    "VIIRS_NOAA20_NRT",
+    "VIIRS_NOAA20_SP",
+    "VIIRS_NOAA21_NRT",
+    "VIIRS_NOAA21_SP",
+    "VIIRS_SNPP_NRT",
+    "VIIRS_SNPP_SP",
+    "GOES_NRT",
+)
+
+#: The FIRMS CSV header fields every detection document carries; a body
+#: without them is not a detection document (FIRMS reports errors as HTML or
+#: plain text, never CSV).
+_REQUIRED_CSV_FIELDS = ("latitude", "longitude", "acq_date", "acq_time", "confidence", "frp")
+
+#: The FIRMS area-CSV path: the MAP_KEY rides the path segment, the area is a
+#: bounding box ``west,south,east,north`` and the day range is 1..5.
+FIRMS_CSV_PATH = "/api/area/csv/{map_key}/{source}/{area}/{days}"
+
+#: The NIFC WFIGS current interagency perimeters feature service (absolute
+#: URL: its host is not the base URL). Keyless, public domain.
+INCIDENT_QUERY_URL = (
+    "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/"
+    "WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query"
+)
+#: The incident fields read from the WFIGS service (the GEV field list).
+INCIDENT_OUT_FIELDS = (
+    "poly_IncidentName,attr_UniqueFireIdentifier,attr_IncidentSize,"
+    "attr_PercentContained,attr_POOState,attr_IncidentTypeCategory,"
+    "attr_FireDiscoveryDateTime,poly_DateCurrent,poly_PolygonDateTime,"
+    "attr_FireCause,attr_FireBehaviorGeneral,attr_TotalIncidentPersonnel,"
+    "attr_POOCounty,attr_EstimatedCostToDate,attr_IncidentComplexityLevel,"
+    "attr_CpxName"
+)
+
+
+def _degree(value: float) -> str:
+    """One bounding-box edge as a plain decimal string (no scientific notation)."""
+    return f"{round(value, 4)}"
+
+
+def _hotspot_record(row: dict[str, Any]) -> dict[str, Any] | None:
+    """One FIRMS CSV row as a flat record, normalized in the Api.
+
+    The family pattern normalizes before declaring: the served record keeps
+    the FIRMS column names (latitude, longitude, acq_date, ...) so the source
+    declaration maps them onto geospatial properties, and carries the
+    deterministic detection id (satellite:acq_date:acq_time:scan:track) and
+    the source/date title. A row that cannot form an id or a position is
+    skipped; the source's own confidence and brightness values ride the
+    record unchanged (VIIRS confidence is categorical l/n/h, MODIS numeric
+    0-100 — each sensor's own words).
+    """
+    components = (
+        row.get("satellite"),
+        row.get("acq_date"),
+        row.get("acq_time"),
+        row.get("scan"),
+        row.get("track"),
+    )
+    if any(component in (None, "") for component in components):
+        return None
+    record = dict(row)
+    record["detection_id"] = ":".join(str(component) for component in components)
+    record["title"] = f"{components[0]} {components[1]}"
+    for key in ("latitude", "longitude"):
+        try:
+            record[key] = float(record[key])  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+    return record
+
+
+def _parse_hotspot_csv(text: str) -> list[dict[str, Any]]:
+    """Parse the FIRMS area CSV into flat records; a non-CSV body refuses."""
+    header = text.split("\n", 1)[0] if text else ""
+    fields = {field.strip() for field in header.split(",")}
+    if not all(field in fields for field in _REQUIRED_CSV_FIELDS):
+        raise ValueError("FIRMS returned a non-CSV response")
+    records: list[dict[str, Any]] = []
+    for row in csv.DictReader(io.StringIO(text)):
+        record = _hotspot_record(row)
+        if record is not None:
+            records.append(record)
+    return records
+
+
+class Api:
+    """One method per wildfire feed operation."""
+
+    def __init__(self, http: Any, map_key: Callable[[], str] | None = None) -> None:
+        self._http = http
+        self._map_key = map_key
+
+    def get_hotspots(
+        self,
+        source: str,
+        latitude: float,
+        longitude: float,
+        span_degrees: float = 2.0,
+        days: int = 2,
+    ) -> dict[str, Any]:
+        """GET /api/area/csv/{MAP_KEY}/{source}/{area}/{days}: FIRMS hotspot detections.
+
+        `source` names a FIRMS source (LANDSAT_NRT, MODIS_NRT, MODIS_SP,
+        VIIRS_NOAA20_NRT/SP, VIIRS_NOAA21_NRT/SP, VIIRS_SNPP_NRT/SP,
+        GOES_NRT); the coordinates and the span describe the bounding box the
+        area-CSV endpoint expects (centre plus span, clamped at the poles);
+        `days` is the FIRMS day range (1..5, trailing days). The MAP_KEY rides
+        the URL path — resolved per read from the SDK credential store and
+        never logged. Anything outside those ranges refuses with a typed
+        reason. Detections are satellite estimates: the record carries the
+        source's own confidence and brightness values (estimate kind observed).
+        """
+        if source not in FIRMS_SOURCES:
+            raise ValueError(f"{source!r} is not a FIRMS source name")
+        if not -90.0 <= latitude <= 90.0:
+            raise ValueError(f"latitude {latitude} is outside -90..90")
+        if not -180.0 <= longitude <= 180.0:
+            raise ValueError(f"longitude {longitude} is outside -180..180")
+        if not 0.0 < span_degrees <= 180.0:
+            raise ValueError(f"span {span_degrees} is outside (0..180] degrees")
+        if not 1 <= days <= 5:
+            raise ValueError(f"day range {days} is outside 1..5")
+        if self._map_key is None:
+            raise ValueError("no FIRMS MAP_KEY resolver is declared; set FIRMS_MAP_KEY")
+        west = longitude - span_degrees / 2
+        east = longitude + span_degrees / 2
+        south = max(-90.0, latitude - span_degrees / 2)
+        north = min(90.0, latitude + span_degrees / 2)
+        area = f"{_degree(west)},{_degree(south)},{_degree(east)},{_degree(north)}"
+        path = FIRMS_CSV_PATH.format(
+            map_key=self._map_key(), source=source, area=area, days=days
+        )
+        response = self._http.get(path)
+        if response.status_code != 200:
+            # Never name the URL: it embeds the MAP_KEY.
+            raise ValueError(f"FIRMS returned HTTP {response.status_code}")
+        return {"hotspots": _parse_hotspot_csv(response.text)}
+
+    def get_incidents(self) -> dict[str, Any]:
+        """GET the NIFC WFIGS current-perimeters feature service: incident records.
+
+        The current interagency wildfire incident perimeters — name, unique
+        identifier, size (acres), containment, cause, discovery time and the
+        mapped perimeter geometry — as a GeoJSON feature document. Keyless:
+        the service is a public document (U.S. public domain). The perimeter
+        is coarse mapped geometry, an estimate the engine labels as such; the
+        record never names a natural person as its subject.
+        """
+        return self._http.get(
+            INCIDENT_QUERY_URL,
+            params={
+                "where": "1=1",
+                "outFields": INCIDENT_OUT_FIELDS,
+                "maxAllowableOffset": 0.001,
+                "outSR": 4326,
+                "f": "geojson",
+            },
+        ).json()
