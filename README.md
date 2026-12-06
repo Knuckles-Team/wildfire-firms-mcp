@@ -15,7 +15,7 @@ logged. The NIFC WFIGS perimeter service is keyless (absolute-URL read).
 
 Each hotspot detection and each incident perimeter becomes one `WildfireEvent`
 fact of the medulla geospatial-v1 vocabulary through the declared source
-mappings — the connector never re-declares a domain class, models fires as
+mappings — the connector never redeclares a domain class, models fires as
 events only (never people), and leaves bounded sweeps, durable receipts and
 the retention window to the SDK and the engine. Hotspot detections are
 satellite estimates (estimate kind observed); incident perimeters are coarse

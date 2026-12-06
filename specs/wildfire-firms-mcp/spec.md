@@ -32,7 +32,7 @@ R005) — the connector holds no retention code of its own.
 
 - Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md`
   (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the
-  streams map onto `:WildfireEvent`; they never re-declare a domain class.
+  streams map onto `:WildfireEvent`; they never redeclare a domain class.
   Rule 3 ("estimates say so") binds the estimate labelling: detections are
   observed satellite estimates, incident perimeters are coarse mapped
   estimates with the method named.
