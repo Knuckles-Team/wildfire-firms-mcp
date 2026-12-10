@@ -1,4 +1,83 @@
-# CONN-WILDFIRE-FIRMS-MCP — Plan
+# CONN-WILDFIRE-FIRMS-MCP — Implementation plan
+
+Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
+Component: Connector
+Code: ../../wildfire_firms_mcp/api_client.py ../../wildfire_firms_mcp/connector_sources.py ../../wildfire_firms_mcp/auth.py ../../tests/
+
+## Summary
+
+The connector serves two read-only tools over two public feeds: NASA FIRMS hotspot detections and NIFC WFIGS incident perimeters. Two declared sources map the records onto the geospatial `WildfireEvent` class. The live caller is a fleet agent reaching the server through arbora. The runtime owner is `scion-sdk`, whose `Connector`, `client_factory` and `source_meta` this package reuses.
+
+## Technical Context
+
+- **Language/Version**: Python 3.12 to 3.14
+- **Primary Dependencies**: `scion-sdk[mcp]>=0.15.1,<0.16`
+- **Storage**: N/A; the connector stores nothing and holds no retention code
+- **Testing**: pytest with mocked clients in `tests/test_api_client.py`; the SDK pytest plugin
+- **Target Platform**: Linux containers (fleet pipeline images)
+- **Project Type**: connector (MCP server)
+- **Performance Goals**: one read per ask; range checks refuse before any request
+- **Constraints**: the MAP_KEY never appears in a log or refusal message
+- **Scale/Scope**: 2 served tools, 2 declared sources, 1 bookkeeping ontology
+
+## Constitution Check
+
+- One owner per concept: pass. The connector owns the two feed reads and their source mappings only.
+- Connectors depend on the SDK and are called through the gateway: pass. The only dependency is `scion-sdk`.
+- No ratchets: pass. The rows add no suppression.
+
+## Project Structure
+
+```text
+wildfire_firms_mcp/__init__.py            existing  Connector declaration
+wildfire_firms_mcp/api_client.py          existing  Api: get_hotspots, get_incidents, CSV and feature normalization
+wildfire_firms_mcp/auth.py                existing  SDK client factory and MAP_KEY resolver
+wildfire_firms_mcp/connector_contracts.py existing  tool-use contracts and refusal codes
+wildfire_firms_mcp/connector_sources.py   existing  declared sources
+wildfire_firms_mcp/ontology/              existing  bookkeeping ontology
+wildfire_firms_mcp/prompts/               existing  operator and steward prompts
+wildfire_firms_mcp/skills/                existing  packaged skills
+tests/test_api_client.py                  existing  offline suite
+```
+
+## Phase 0: Research
+
+No unknowns remain. [research.md](research.md) grounds each caller, contract and cross-repo row and closes each assumption.
+
+## Phase 1: Design
+
+- **Owner:** wildfire-firms-mcp owns every row. `scion-sdk` owns the runtime and ingest lifecycle. medulla owns the geospatial vocabulary.
+- **Cohesion:** one `Api` class with one method per feed. Pure helper functions normalize CSV rows and features.
+- **Dependency direction:** the package depends on `scion-sdk` only.
+- **Interface depth:** None. The served surface reuses the SDK `Connector`; no extra abstraction layer is added.
+- **Special cases:** a non-CSV FIRMS body refuses. A transport failure refuses without the key.
+- **State:** none. The MAP_KEY resolves per read.
+- **Environment:** Python 3.12 to 3.14; tests use mocked clients.
+
+## Phase 2: Task approach
+
+`tasks.md` holds one task line per requirement row. The read tools come first, then the source mappings, the ontology and the ethics boundary.
+
+## Complexity Tracking
+
+None. The constitution check passed; no row adds a suppression or an exception.
+
+## Build contract
+
+The repository pre-commit hooks apply: ruff, `connector-standard`, `secrets`, `spec` and the fast tests. The offline suite has no live-network dependency. Each row has a bound test that exists and runs.
+
+## Production caller chain
+
+1. A fleet agent reaches the `wildfire-firms-mcp` server through arbora over MCP.
+2. The `Connector` in `wildfire_firms_mcp/__init__.py` registers one tool per `Api` method.
+3. The tool calls `Api.get_hotspots` or `Api.get_incidents`, which shape the request and normalize the reply.
+4. The effect boundary is the read-only public feed response.
+
+## Cross-repo seams
+
+- medulla `MEDULLA-GEOSPATIAL-R001` and `MEDULLA-GEOSPATIAL-R002`: the geospatial vocabulary and shapes the sources map onto.
+- scion-sdk `SCION-SOURCE-INGEST-R001` and `SCION-SOURCE-INGEST-R018`: the source lifecycle and the live-feed convention.
+
 
 ## Architecture
 
@@ -36,8 +115,8 @@ family convention: scion-sdk SCION-SOURCE-INGEST-R018/R018.1.
 - The FIRMS MAP_KEY rides the URL path (`/api/area/csv/<KEY>/<SOURCE>/<AREA>/
   <DAYS>`), a placement the SDK's header-or-query `ApiKey` cannot express:
   the key is resolved per read from the SDK credential store and
-  interpolated by the Api; the key is never logged — a failed read names the
-  address that failed, never the URL (the GEV line).
+  interpolated by the Api; the key is never logged — a failed read omits the
+  URL from its message.
 - The area is a bounding box: the tool takes a centre point plus a span in
   degrees (FIRMS expects `west,south,east,north`, not centre/radius) and the
   Api computes the box, clamped at the poles.
