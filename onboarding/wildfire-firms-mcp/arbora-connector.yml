@@ -1,0 +1,9 @@
+# arbora fleet onboarding entry for one connector.
+{
+  "connector": "wildfire-firms-mcp",
+  "server": "wildfire-firms-mcp",
+  "transport": "streamable-http",
+  "url": "http://wildfire-firms-mcp.apps.svc/mcp",
+  "namespaces": "lazy",
+  "coverage_gate": "ARBORA-FLEET-R060"
+}

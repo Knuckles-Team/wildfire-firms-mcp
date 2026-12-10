@@ -1,0 +1,29 @@
+# CONN-WILDFIRE-FIRMS-MCP — Test specification
+
+| Test ID | Requirement | Proving test |
+|---|---|---|
+| T-001 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_hotspots_query_the_firms_csv_endpoint` |
+| T-002 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_hotspots_normalize_their_records` |
+| T-003 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_a_source_name_outside_the_firms_set_refuses` |
+| T-004 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_coordinates_outside_their_ranges_refuse` |
+| T-005 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_a_non_csv_response_refuses` |
+| T-006 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_an_http_error_response_refuses_without_naming_the_key` |
+| T-007 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_incidents_query_the_wfigs_service` |
+| T-008 | `CONN-WILDFIRE-FIRMS-MCP-R002` | `tests/test_api_client.py::test_the_declared_sources_map_onto_the_geospatial_class` |
+| T-009 | `CONN-WILDFIRE-FIRMS-MCP-R003` | `tests/test_api_client.py::test_the_ontology_declares_only_sync_bookkeeping` |
+| T-010 | `CONN-WILDFIRE-FIRMS-MCP-R004` | `tests/test_api_client.py::test_the_connector_never_tracks_a_person` |
+| T-011 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_a_transport_failure_refuses_without_naming_the_key` |
+| T-012 | `CONN-WILDFIRE-FIRMS-MCP-R001` | `tests/test_api_client.py::test_incidents_normalize_their_records` |
+
+SDK-generated behavior tests (fleet name, content, ontology, source, startup,
+version) run from the SDK pytest plugin in any environment that installs it;
+this repository copies none of them.
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `CONN-WILDFIRE-FIRMS-MCP-R001` | `CONN-WILDFIRE-FIRMS-MCP-R001` (source, range and non-CSV refusals) | n/a: the missing-resolver refusal has no bound test; an unset key fails as an internal error | n/a: each read is stateless and shares no mutable state | `CONN-WILDFIRE-FIRMS-MCP-R001` (rows without identity are skipped) | n/a: reads are idempotent and the connector holds no retry logic | `CONN-WILDFIRE-FIRMS-MCP-R001` (day range 1 to 5 and span bounds) | `CONN-WILDFIRE-FIRMS-MCP-R001` (refusals never name the MAP_KEY) | n/a: the feed paths are constants with no stored state |
+| `CONN-WILDFIRE-FIRMS-MCP-R002` | `CONN-WILDFIRE-FIRMS-MCP-R001` (normalized records feed the declared keys) | n/a: the SDK `source_meta` helper builds the declarations | n/a: the declarations are immutable data | n/a: the SDK source lifecycle owns receipts and checkpoints | n/a: the SDK source lifecycle owns replay | n/a: the SDK source lifecycle owns bounded sweeps | n/a: the declarations hold no credential | n/a: the mapping holds no stored state |
+| `CONN-WILDFIRE-FIRMS-MCP-R003` | n/a: the ontology takes no input | n/a: the file is packaged with the connector | n/a: the ontology is static | n/a: the ontology is one file | n/a: the ontology is static | n/a: no I/O at runtime | n/a: the ontology holds no credential | n/a: the ontology declares no domain class, so a medulla change needs no connector change |
+| `CONN-WILDFIRE-FIRMS-MCP-R004` | `CONN-WILDFIRE-FIRMS-MCP-R002` (record types are fixed by the declaration) | n/a: the check reads packaged files only | n/a: the check is static | n/a: the check is all or nothing | n/a: the check is static | n/a: no I/O at runtime | n/a: the boundary holds no credential | n/a: the boundary holds no stored state |

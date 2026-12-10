@@ -1,0 +1,10 @@
+# CONN-WILDFIRE-FIRMS-MCP — Tasks
+
+Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requirements.md](requirements.md).
+
+Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. One task per requirement row.
+
+- [x] T001 [US1] CONN-WILDFIRE-FIRMS-MCP-R001 Hotspot and incident read tools with the source-name guard, range checks and key-free refusals.
+- [x] T002 [US2] CONN-WILDFIRE-FIRMS-MCP-R002 Declared sources map onto the geospatial `WildfireEvent` class.
+- [x] T003 [US2] CONN-WILDFIRE-FIRMS-MCP-R003 The ontology declares lifecycle bookkeeping only.
+- [x] T004 [US3] CONN-WILDFIRE-FIRMS-MCP-R004 The ethics boundary: fires are events, never people.
