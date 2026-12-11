@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from scion_sdk.exceptions import RefusalError
 
 from wildfire_firms_mcp.api_client import (
     INCIDENT_OUT_FIELDS,
@@ -121,8 +122,9 @@ def test_hotspots_normalize_their_records() -> None:
     ["MODIS", "viirs_noaa21_nrt", "VIIRS_NOAA21", "", "MODIS_NRT_X", "../etc/passwd"],
 )
 def test_a_source_name_outside_the_firms_set_refuses(source: str) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(RefusalError) as caught:
         Api(MagicMock()).get_hotspots(source, 34.0, -118.0)
+    assert caught.value.reason == "UNKNOWN_FIRMS_SOURCE"
 
 
 # spec: CONN-WILDFIRE-FIRMS-MCP-R001
@@ -143,10 +145,11 @@ def test_a_source_name_outside_the_firms_set_refuses(source: str) -> None:
 def test_coordinates_outside_their_ranges_refuse(
     latitude: float, longitude: float, span_degrees: float, days: int
 ) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(RefusalError) as caught:
         Api(MagicMock()).get_hotspots(
             "VIIRS_NOAA21_NRT", latitude, longitude, span_degrees, days
         )
+    assert caught.value.reason == "OUT_OF_RANGE_QUERY"
 
 
 # spec: CONN-WILDFIRE-FIRMS-MCP-R001

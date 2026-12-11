@@ -31,6 +31,8 @@ import io
 from collections.abc import Callable
 from typing import Any
 
+from scion_sdk.exceptions import RefusalError
+
 #: The FIRMS source names the area-CSV endpoint accepts (NASA stopped
 #: delivering VIIRS_SNPP_NRT on 2026-11-02; the name stays known).
 FIRMS_SOURCES = (
@@ -190,15 +192,25 @@ class Api:
         source's own confidence and brightness values (estimate kind observed).
         """
         if source not in FIRMS_SOURCES:
-            raise ValueError(f"{source!r} is not a FIRMS source name")
+            raise RefusalError(
+                "UNKNOWN_FIRMS_SOURCE", f"{source!r} is not a FIRMS source name"
+            )
         if not -90.0 <= latitude <= 90.0:
-            raise ValueError(f"latitude {latitude} is outside -90..90")
+            raise RefusalError(
+                "OUT_OF_RANGE_QUERY", f"latitude {latitude} is outside -90..90"
+            )
         if not -180.0 <= longitude <= 180.0:
-            raise ValueError(f"longitude {longitude} is outside -180..180")
+            raise RefusalError(
+                "OUT_OF_RANGE_QUERY", f"longitude {longitude} is outside -180..180"
+            )
         if not 0.0 < span_degrees <= 180.0:
-            raise ValueError(f"span {span_degrees} is outside (0..180] degrees")
+            raise RefusalError(
+                "OUT_OF_RANGE_QUERY", f"span {span_degrees} is outside (0..180] degrees"
+            )
         if not 1 <= days <= 5:
-            raise ValueError(f"day range {days} is outside 1..5")
+            raise RefusalError(
+                "OUT_OF_RANGE_QUERY", f"day range {days} is outside 1..5"
+            )
         if self._map_key is None:
             raise ValueError("no FIRMS MAP_KEY resolver is declared; set FIRMS_MAP_KEY")
         west = longitude - span_degrees / 2
