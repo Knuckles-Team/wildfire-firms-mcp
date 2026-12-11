@@ -55,7 +55,7 @@ Governing spec: [spec.md](spec.md). Plan: [plan.md](plan.md).
 - D-1: The Api resolves the MAP_KEY itself and the client uses `NoAuth`, because the key rides the URL path.
 - D-2: The Api lifts incident fields onto flat keys before declaring.
 - D-3: The connector declares no `estimate_kind`; the mapping contract states the labelling.
-- D-4: The contract codes document the refusals. The wire carries -32602 `Invalid params` with the `ValueError` text. Mapping codes onto errors belongs to scion-sdk.
+- D-4: The contract codes document the refusals. The wire carries -32602 `Invalid params` with the `ValueError` text. Mapping codes onto errors belongs to scion-sdk. (Superseded by CONN-WILDFIRE-FIRMS-MCP-R005: SDK 0.16 ships `RefusalError`, so the declared `UNKNOWN_FIRMS_SOURCE` and `OUT_OF_RANGE_QUERY` refusals now ride the typed-refusal exception and carry their codes. The `NO_MAP_KEY` gap of D-6 is unchanged: an unset key still raises `CredentialUnavailableError`.)
 - D-5: The rows list only the three declared codes. The non-CSV, HTTP-status and transport refusals have no code.
 - D-6: An unset `FIRMS_MAP_KEY` raises `CredentialUnavailableError`, which the caller sees as an internal error. This spec records the gap and adds no code.
 - D-7: The cross-repo rows stay cited as written. The `contract-coverage` gate and the cross-repo index check them once the index is available.
